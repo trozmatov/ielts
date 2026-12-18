@@ -1,0 +1,442 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN
+}
+
+enum Skill {
+  LISTENING
+  READING
+  WRITING
+  SPEAKING
+  GRAMMAR_VOCAB
+}
+
+enum ContentStatus {
+  BETA
+  ACTIVE
+  RETIRED
+}
+
+enum JobStatus {
+  QUEUED
+  GENERATING
+  VALIDATING
+  REJECTED
+  BETA
+  ACTIVE
+  RETIRED
+}
+
+enum PlacementStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum RoadmapPhase {
+  FOUNDATION
+  SKILL_BUILDING
+  EXAM_STRATEGIES
+  FULL_PRACTICE
+}
+
+enum RoadmapItemStatus {
+  LOCKED
+  CURRENT
+  COMPLETED
+}
+
+enum ReportStatus {
+  OPEN
+  REVIEWED
+  RESOLVED
+  DISMISSED
+}
+
+enum SubmissionStatus {
+  QUEUED
+  GRADING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id                  String   @id @default(cuid())
+  email               String   @unique
+  passwordHash        String?  @map("password_hash")
+  googleId            String?  @unique @map("google_id")
+  role                UserRole @default(STUDENT)
+  name                String?
+  targetBand          Float    @default(6.5) @map("target_band")
+  examDate            DateTime? @map("exam_date")
+  dailyMinutes        Int      @default(20) @map("daily_minutes")
+  interests           String[] @default([])
+  onboardingCompleted Boolean  @default(false) @map("onboarding_completed")
+  estimatedBands      Json?    @map("estimated_bands")
+  xp                  Int      @default(0)
+  level               Int      @default(1)
+  settings            Json     @default("{\"darkMode\":false,\"largeFont\":false,\"liteMode\":false}")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  refreshTokens        RefreshToken[]
+  placementResults     PlacementResult[]
+  roadmaps             Roadmap[]
+  attempts             Attempt[]
+  seenItems            UserSeenItem[]
+  contentReports       ContentReport[]
+  writingSubmissions   WritingSubmission[]
+  speakingSubmissions  SpeakingSubmission[]
+  vocabProgress        UserVocabProgress[]
+  streak               Streak?
+  pushSubscriptions    PushSubscription[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  userAgent String?   @map("user_agent")
+  ipAddress String?   @map("ip_address")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("refresh_tokens")
+}
+
+model PlacementResult {
+  id               String          @id @default(cuid())
+  userId           String          @map("user_id")
+  status           PlacementStatus @default(IN_PROGRESS)
+  currentSection   String          @default("GRAMMAR_VOCAB") @map("current_section")
+  answers          Json            @default("{}")
+  grammarVocabBand Float?          @map("grammar_vocab_band")
+  listeningBand    Float?          @map("listening_band")
+  readingBand      Float?          @map("reading_band")
+  writingBand      Float?          @map("writing_band")
+  speakingBand     Float?          @map("speaking_band")
+  overallBand      Float?          @map("overall_band")
+  weakPoints       String[]        @default([]) @map("weak_points")
+  startedAt        DateTime        @default(now()) @map("started_at")
+  completedAt      DateTime?       @map("completed_at")
+
+  user                User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  writingSubmissions  WritingSubmission[]
+  speakingSubmissions SpeakingSubmission[]
+
+  @@index([userId, status])
+  @@map("placement_results")
+}
+
+model Roadmap {
+  id            String       @id @default(cuid())
+  userId        String       @map("user_id")
+  targetBand    Float        @map("target_band")
+  examDate      DateTime?    @map("exam_date")
+  dailyMinutes  Int          @map("daily_minutes")
+  skillWeights  Json         @map("skill_weights")
+  currentPhase  RoadmapPhase @default(FOUNDATION) @map("current_phase")
+  totalWeeks    Int          @map("total_weeks")
+  isActive      Boolean      @default(true) @map("is_active")
+  lastAdaptedAt DateTime?    @map("last_adapted_at")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  user  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items RoadmapItem[]
+
+  @@index([userId, isActive])
+  @@map("roadmaps")
+}
+
+model RoadmapItem {
+  id            String            @id @default(cuid())
+  roadmapId     String            @map("roadmap_id")
+  weekNumber    Int               @map("week_number")
+  dayNumber     Int               @map("day_number")
+  orderIndex    Int               @map("order_index")
+  phase         RoadmapPhase
+  skill         Skill
+  exerciseType  String            @map("exercise_type")
+  isMiniTest    Boolean           @default(false) @map("is_mini_test")
+  isVocabReview Boolean           @default(false) @map("is_vocab_review")
+  contentItemId String?           @map("content_item_id")
+  status        RoadmapItemStatus @default(LOCKED)
+  completedAt   DateTime?         @map("completed_at")
+
+  roadmap     Roadmap      @relation(fields: [roadmapId], references: [id], onDelete: Cascade)
+  contentItem ContentItem? @relation(fields: [contentItemId], references: [id], onDelete: SetNull)
+  attempts    Attempt[]
+
+  @@index([roadmapId, weekNumber, dayNumber])
+  @@index([roadmapId, status])
+  @@map("roadmap_items")
+}
+
+model ContentItem {
+  id        String                       @id @default(cuid())
+  skill     Skill
+  type      String
+  band      Float
+  topic     String
+  cefr      String
+  status    ContentStatus                @default(BETA)
+  payload   Json
+  audioKey  String?                      @map("audio_key")
+  embedding Unsupported("vector(768)")?
+  version   Int                          @default(1)
+  createdAt DateTime                     @default(now()) @map("created_at")
+  updatedAt DateTime                     @updatedAt @map("updated_at")
+
+  roadmapItems        RoadmapItem[]
+  generationJobs      GenerationJob[]
+  itemStat            ItemStat?
+  reports             ContentReport[]
+  attempts            Attempt[]
+  seenByUsers         UserSeenItem[]
+  writingSubmissions  WritingSubmission[]
+  speakingSubmissions SpeakingSubmission[]
+  vocabCards          VocabCard[]
+
+  @@index([skill, type, band, status])
+  @@index([status, createdAt])
+  @@map("content_items")
+}
+
+model GenerationJob {
+  id            String    @id @default(cuid())
+  skill         Skill
+  type          String
+  band          Float
+  topic         String
+  priority      Int       @default(0)
+  status        JobStatus @default(QUEUED)
+  attempts      Int       @default(0)
+  maxAttempts   Int       @default(3) @map("max_attempts")
+  logs          Json      @default("[]")
+  errorMessage  String?   @map("error_message")
+  contentItemId String?   @map("content_item_id")
+  costUsd       Decimal?  @db.Decimal(10, 6) @map("cost_usd")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  contentItem ContentItem? @relation(fields: [contentItemId], references: [id], onDelete: SetNull)
+
+  @@index([status, priority, createdAt])
+  @@map("generation_jobs")
+}
+
+model ItemStat {
+  contentItemId    String    @id @map("content_item_id")
+  attemptsCount    Int       @default(0) @map("attempts_count")
+  correctCount     Int       @default(0) @map("correct_count")
+  correctRate      Float     @default(0) @map("correct_rate")
+  avgTimeSec       Float     @default(0) @map("avg_time_sec")
+  discrimination   Float     @default(0)
+  calibratedBand   Float?    @map("calibrated_band")
+  lastCalibratedAt DateTime? @map("last_calibrated_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  contentItem ContentItem @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+
+  @@map("item_stats")
+}
+
+model ContentReport {
+  id            String       @id @default(cuid())
+  contentItemId String       @map("content_item_id")
+  userId        String       @map("user_id")
+  reason        String
+  comment       String?
+  status        ReportStatus @default(OPEN)
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  contentItem ContentItem @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([contentItemId, status])
+  @@index([userId])
+  @@map("content_reports")
+}
+
+model Attempt {
+  id              String   @id @default(cuid())
+  userId          String   @map("user_id")
+  contentItemId   String   @map("content_item_id")
+  roadmapItemId   String?  @map("roadmap_item_id")
+  skill           Skill
+  answers         Json
+  scoreRaw        Int      @map("score_raw")
+  scoreMax        Int      @map("score_max")
+  estimatedBand   Float?   @map("estimated_band")
+  xpEarned        Int      @default(0) @map("xp_earned")
+  timeSec         Int      @map("time_sec")
+  clientAttemptId String?  @unique @map("client_attempt_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentItem ContentItem  @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+  roadmapItem RoadmapItem? @relation(fields: [roadmapItemId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([contentItemId])
+  @@map("attempts")
+}
+
+model UserSeenItem {
+  userId        String   @map("user_id")
+  contentItemId String   @map("content_item_id")
+  seenAt        DateTime @default(now()) @map("seen_at")
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentItem ContentItem @relation(fields: [contentItemId], references: [id], onDelete: Cascade)
+
+  @@id([userId, contentItemId])
+  @@map("user_seen_items")
+}
+
+model WritingSubmission {
+  id                String           @id @default(cuid())
+  userId            String           @map("user_id")
+  contentItemId     String?          @map("content_item_id")
+  placementId       String?          @map("placement_id")
+  taskType          String           @map("task_type")
+  essayText         String           @map("essay_text")
+  wordCount         Int              @map("word_count")
+  status            SubmissionStatus @default(QUEUED)
+  aiFeedback        Json?            @map("ai_feedback")
+  overallBand       Float?           @map("overall_band")
+  adminOverrideBand Float?           @map("admin_override_band")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentItem ContentItem?     @relation(fields: [contentItemId], references: [id], onDelete: SetNull)
+  placement   PlacementResult? @relation(fields: [placementId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, createdAt])
+  @@map("writing_submissions")
+}
+
+model SpeakingSubmission {
+  id                String           @id @default(cuid())
+  userId            String           @map("user_id")
+  contentItemId     String?          @map("content_item_id")
+  placementId       String?          @map("placement_id")
+  part              String
+  audioKey          String           @map("audio_key")
+  durationSec       Int              @map("duration_sec")
+  transcript        String?
+  status            SubmissionStatus @default(QUEUED)
+  aiFeedback        Json?            @map("ai_feedback")
+  overallBand       Float?           @map("overall_band")
+  adminOverrideBand Float?           @map("admin_override_band")
+  createdAt         DateTime         @default(now()) @map("created_at")
+  updatedAt         DateTime         @updatedAt @map("updated_at")
+
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentItem ContentItem?     @relation(fields: [contentItemId], references: [id], onDelete: SetNull)
+  placement   PlacementResult? @relation(fields: [placementId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status, createdAt])
+  @@map("speaking_submissions")
+}
+
+model VocabCard {
+  id              String   @id @default(cuid())
+  word            String
+  ipa             String?
+  partOfSpeech    String?  @map("part_of_speech")
+  topic           String
+  cefr            String
+  definitionEn    String   @map("definition_en")
+  translationUz   String   @map("translation_uz")
+  exampleEn       String   @map("example_en")
+  collocations    String[] @default([])
+  audioKey        String?  @map("audio_key")
+  sourceContentId String?  @map("source_content_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  sourceContent ContentItem?        @relation(fields: [sourceContentId], references: [id], onDelete: SetNull)
+  progress      UserVocabProgress[]
+
+  @@unique([word, topic])
+  @@index([topic, cefr])
+  @@map("vocab_cards")
+}
+
+model UserVocabProgress {
+  userId         String    @map("user_id")
+  vocabCardId    String    @map("vocab_card_id")
+  easeFactor     Float     @default(2.5) @map("ease_factor")
+  intervalDays   Int       @default(0) @map("interval_days")
+  repetitions    Int       @default(0)
+  nextReviewAt   DateTime  @default(now()) @map("next_review_at")
+  lastReviewedAt DateTime? @map("last_reviewed_at")
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vocabCard VocabCard @relation(fields: [vocabCardId], references: [id], onDelete: Cascade)
+
+  @@id([userId, vocabCardId])
+  @@index([userId, nextReviewAt])
+  @@map("user_vocab_progress")
+}
+
+model Streak {
+  userId         String    @id @map("user_id")
+  currentStreak  Int       @default(0) @map("current_streak")
+  longestStreak  Int       @default(0) @map("longest_streak")
+  lastActiveDate DateTime? @map("last_active_date")
+  todayMinutes   Int       @default(0) @map("today_minutes")
+  weeklyReport   Json      @default("{}") @map("weekly_report")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("streaks")
+}
+
+model PushSubscription {
+  id           String   @id @default(cuid())
+  userId       String   @map("user_id")
+  endpoint     String   @unique
+  p256dh       String
+  auth         String
+  reminderTime String   @default("20:00") @map("reminder_time")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@map("push_subscriptions")
+}
+
+model CostLog {
+  id         String   @id @default(cuid())
+  date       DateTime @default(now())
+  service    String
+  model      String
+  jobId      String?  @map("job_id")
+  tokensIn   Int      @default(0) @map("tokens_in")
+  tokensOut  Int      @default(0) @map("tokens_out")
+  characters Int      @default(0)
+  costUsd    Decimal  @db.Decimal(10, 6) @map("cost_usd")
+
+  @@index([date, service])
+  @@map("cost_log")
+}

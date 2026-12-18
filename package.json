@@ -1,0 +1,23 @@
+{
+  "name": "ielts-platform",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev:web": "corepack pnpm --filter @ielts/web dev",
+    "dev:api": "corepack pnpm --filter @ielts/api dev",
+    "dev:worker": "corepack pnpm --filter @ielts/worker dev",
+    "build": "corepack pnpm -r --workspace-concurrency=1 build",
+    "typecheck": "corepack pnpm -r typecheck",
+    "db:generate": "corepack pnpm --filter @ielts/db generate",
+    "db:validate": "corepack pnpm --filter @ielts/db validate",
+    "db:migrate": "corepack pnpm --filter @ielts/db migrate:deploy",
+    "db:migrate:dev": "corepack pnpm --filter @ielts/db migrate:dev",
+    "db:seed": "corepack pnpm --filter @ielts/db seed",
+    "test:worker": "corepack pnpm --filter @ielts/worker test",
+    "pool:bootstrap": "corepack pnpm --filter @ielts/worker pool:bootstrap"
+  }
+}
